@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fate Weaver - Manipulate Probability</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  font-family: 'Segoe UI', sans-serif; 
+  background: #0a0a1a; 
+  color: #e0e0ff; 
+  overflow: hidden;
+  height: 100vh;
+}
+
+#game-container {
+  display: grid;
+  grid-template-rows: 60px 1fr 180px;
+  height: 100vh;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* Header */
+#header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid #2a2a4a;
+  background: linear-gradient(180deg, #12122a, #0a0a1a);
+}
+#header h1 { font-size: 20px; color: #a0a0ff; letter-spacing: 2px; }
+#header .stats { display: flex; gap: 24px; font-size: 14px; }
+.stat { display: flex; align-items: center; gap: 6px; }
+.stat-label { color: #888; }
+.stat-value { color: #fff; font-weight: bold; }
+.stat-value.mana { color: #8080ff; }
+.stat-value.score { color: #ffd700; }
+.stat-value.turn { color: #80ff80; }
+
+/* Main area */
+#main {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 16px;
+  padding: 16px;
+  overflow: hidden;
+}
+
+/* Event Stage */
+#event-stage {
+  background: #12122a;
+  border: 1px solid #2a2a4a;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+#event-stage::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(100,100,255,0.05), transparent 40%);
+  pointer-events: none;
+}
+.event-title {
+  font-size: 18px;
+  color: #c0c0ff;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.event-narrative {
+  font-size: 14px;
+  color: #999;
+  margin-bottom: 16px;
+  line-height: 1.6;
+  font-style: italic;
+}
+#outcomes-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.outcome-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: #1a1a30;
+  border-radius: 8px;
+  border: 1px solid #2a2a4a;
+  transition: border-color 0.3s;
+}
+.outcome-row:hover { border-color: #4a4a8a; }
+.outcome-row.positive { border-left: 3px solid #4CAF50; }
+.outcome-row.negative { border-left: 3px solid #f44336; }
+.outcome-row.neutral { border-left: 3px solid #ff9800; }
+.outcome-name { font-size: 13px; }
+.outcome-effect { font-size: 11px; color: #888; margin-top: 2px; }
+
+/* Probability bar */
+.prob-bar-container {
+  height: 24px;
+  background: #0a0a1a;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+  cursor: pointer;
+}
+.prob-bar-fill {
+  height: 100%;
+  border-radius: 12px;
+  transition: width 0.4s ease, background 0.3s;
+  position: relative;
+}
+.prob-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 12px;
+  height: 100%;
+  background: rgba(255,255,255,0.3);
+  border-radius: 0 12px 12px 0;
+  cursor: ew-resize;
+}
+.prob-percent {
+  font-size: 13px;
+  font-weight: bold;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Resolve button */
+#resolve-btn {
+  margin-top: 16px;
+  padding: 12px 32px;
+  background: linear-gradient(135deg, #4a2a8a, #6a4aaa);
+  border: 1px solid #7a5aba;
+  color: white;
+  font-size: 15px;
+  border-radius: 8px;
+  cursor: pointer;
+  align-self: center;
+  transition: all 0.3s;
+  letter-spacing: 1px;
+}
+#resolve-btn:hover { background: linear-gradient(135deg, #5a3a9a, #7a5aba); transform: scale(1.05); }
+#resolve-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+/* Sidebar */
+#sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.panel {
+  background: #12122a;
+  border: 1px solid #2a2a4a;
+  border-radius: 12px;
+  padding: 14px;
+}
+.panel-title { font-size: 13px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+
+/* Fate Energy */
+.fate-pool {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.fate-orb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s;
+  border: 2px solid transparent;
+}
+.fate-orb:hover { transform: scale(1.2); }
+.fate-orb.selected { border-color: #fff; box-shadow: 0 0 12px rgba(255,255,255,0.5); }
+.fate-orb.luck { background: radial-gradient(circle, #4CAF50, #1a5a1a); }
+.fate-orb.chaos { background: radial-gradient(circle, #f44336, #5a1a1a); }
+.fate-orb.order { background: radial-gradient(circle, #2196F3, #1a1a5a); }
+.fate-orb.wild { background: radial-gradient(circle, #ff9800, #5a3a1a); }
+
+/* Conservation display */
+.conservation-meter {
+  height: 6px;
+  background: #1a1a30;
+  border-radius: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.conservation-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4CAF50, #ff9800, #f44336);
+  border-radius: 3px;
+  transition: width 0.3s;
+}
+
+/* Log */
+#event-log {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 280px;
+}
+.log-entry {
+  font-size: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #1a1a30;
+  color: #999;
+  line-height: 1.4;
+}
+.log-entry.good { color: #80ff80; }
+.log-entry.bad { color: #ff8080; }
+.log-entry.special { color: #ffd700; }
+
+/* Bottom - skills */
+#skills-bar {
+  border-top: 1px solid #2a2a4a;
+  padding: 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #0e0e20;
+}
+#skills-bar .panel-title { margin-bottom: 4px; }
+.skills-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.skill-card {
+  min-width: 150px;
+  padding: 10px 14px;
+  background: #1a1a30;
+  border: 1px solid #2a2a4a;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+.skill-card:hover { border-color: #6a4aaa; background: #22224a; }
+.skill-card.disabled { opacity: 0.35; cursor: not-allowed; }
+.skill-card.active { border-color: #8a6aca; background: #2a2a5a; box-shadow: 0 0 12px rgba(100,70,170,0.3); }
+.skill-name { font-size: 13px; font-weight: bold; margin-bottom: 4px; }
+.skill-cost { font-size: 11px; color: #888; }
+.skill-desc { font-size: 11px; color: #aaa; margin-top: 4px; }
+
+/* Animations */
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+@keyframes shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
+.resolving { animation: pulse 0.5s ease infinite; }
+.result-flash {
+  animation: flash 0.6s ease;
+}
+@keyframes flash {
+  0% { background: rgba(255,255,255,0.2); }
+  100% { background: transparent; }
+}
+
+/* Modal overlay */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(4px);
+}
+.modal {
+  background: #1a1a30;
+  border: 1px solid #3a3a6a;
+  border-radius: 16px;
+  padding: 32px;
+  max-width: 420px;
+  text-align: center;
+}
+.modal h2 { font-size: 22px; margin-bottom: 12px; color: #c0c0ff; }
+.modal p { font-size: 14px; color: #999; line-height: 1.6; margin-bottom: 16px; }
+.modal button {
+  padding: 10px 28px;
+  background: #4a2a8a;
+  border: none;
+  color: white;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Particles canvas */
+#particles {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+#game-container { position: relative; z-index: 1; }
+</style>
+</head>
+<body>
+
+<canvas id="particles"></canvas>
+
+<div id="game-container">
+  <div id="header">
+    <h1>🌌 FATE WEAVER</h1>
+    <div class="stats">
+      <div class="stat"><span class="stat-label">Turn</span><span class="stat-value turn" id="turn">1</span></div>
+      <div class="stat"><span class="stat-label">Score</span><span class="stat-value score" id="score">0</span></div>
+      <div class="stat"><span class="stat-label">Fate Energy</span><span class="stat-value mana" id="mana">5</span></div>
+      <div class="stat"><span class="stat-label">Karma</span><span class="stat-value" id="karma" style="color:#ff9800">0</span></div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="event-stage">
+      <div class="event-title" id="event-title">⏳ Loading fate...</div>
+      <div class="event-narrative" id="event-narrative"></div>
+      <div id="outcomes-container"></div>
+      <button id="resolve-btn" onclick="resolveFate()">🎲 Weave Fate</button>
+    </div>
+
+    <div id="sidebar">
+      <div class="panel">
+        <div class="panel-title">⚡ Fate Energy Pool</div>
+        <div class="fate-pool" id="fate-pool"></div>
+        <div style="font-size:11px;color:#666;margin-top:4px">Click orb, then drag a probability bar to shift fate</div>
+        <div class="conservation-meter"><div class="conservation-fill" id="conservation-fill" style="width:50%"></div></div>
+        <div style="font-size:10px;color:#555;margin-top:4px;text-align:center">⚖️ Conservation Balance</div>
+      </div>
+
+      <div class="panel" style="flex:1">
+        <div class="panel-title">📜 Fate Log</div>
+        <div id="event-log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="skills-bar">
+    <div class="panel-title">🔮 Weaver Skills</div>
+    <div class="skills-row" id="skills-row"></div>
+  </div>
+</div>
+
+<script>
+// === FATE WEAVER GAME ENGINE ===
+
+const COLORS = {
+  positive: '#4CAF50', negative: '#f44336', neutral: '#ff9800',
+  luck: '#4CAF50', chaos: '#f44336', order: '#2196F3', wild: '#ff9800'
+};
+
+// Game State
+const state = {
+  turn: 1,
+  score: 0,
+  mana: 5,
+  maxMana: 8,
+  karma: 0,  // Positive = lucky, Negative = cursed
+  currentEvent: null,
+  selectedOrb: null,
+  activeSkill: null,
+  fateOrbs: [],
+  log: [],
+  resolved: false,
+  gameOver: false,
+  streaks: { good: 0, bad: 0 },
+};
+
+// === EVENT GENERATION ===
+
+const EVENT_TEMPLATES = [
+  {
+    title: "⚔️ The Dragon's Gambit",
+    narrative: "A dragon descends upon the village. Its mood is... uncertain.",
+    outcomes: [
+      { name: "Dragon befriends village", type: 'positive', effect: "+15 score, +1 karma", scoreDelta: 15, karmaDelta: 1 },
+      { name: "Dragon demands tribute", type: 'neutral', effect: "-5 score, gain Chaos orb", scoreDelta: -5, karmaDelta: 0, grantOrb: 'chaos' },
+      { name: "Dragon burns everything", type: 'negative', effect: "-20 score, -2 karma", scoreDelta: -20, karmaDelta: -2 },
+    ]
+  },
+  {
+    title: "🎰 The Merchant's Wager",
+    narrative: "A traveling merchant offers a game of chance. The stakes are high.",
+    outcomes: [
+      { name: "Win the jackpot", type: 'positive', effect: "+25 score", scoreDelta: 25, karmaDelta: 0 },
+      { name: "Break even", type: 'neutral', effect: "+2 mana", scoreDelta: 0, karmaDelta: 0, manaDelta: 2 },
+      { name: "Lose your shirt", type: 'negative', effect: "-15 score", scoreDelta: -15, karmaDelta: -1 },
+    ]
+  },
+  {
+    title: "🌊 The Storm at Sea",
+    narrative: "Dark clouds gather. The captain looks to you for guidance.",
+    outcomes: [
+      { name: "Discover treasure island", type: 'positive', effect: "+20 score, +2 mana", scoreDelta: 20, karmaDelta: 1, manaDelta: 2 },
+      { name: "Weather the storm", type: 'neutral', effect: "+5 score", scoreDelta: 5, karmaDelta: 0 },
+      { name: "Ship capsizes", type: 'negative', effect: "-25 score, -1 karma", scoreDelta: -25, karmaDelta: -1 },
+      { name: "Mysterious whirlpool", type: 'negative', effect: "-10 score, gain Wild orb", scoreDelta: -10, karmaDelta: 0, grantOrb: 'wild' },
+    ]
+  },
+  {
+    title: "🏛️ The Ancient Trial",
+    narrative: "You stand before the Temple of Probability. Three doors await.",
+    outcomes: [
+      { name: "Door of Wisdom", type: 'positive', effect: "+10 score, +3 mana", scoreDelta: 10, karmaDelta: 1, manaDelta: 3 },
+      { name: "Door of Courage", type: 'neutral', effect: "+15 score, -1 mana", scoreDelta: 15, karmaDelta: 0, manaDelta: -1 },
+      { name: "Door of Greed", type: 'positive', effect: "+30 score, -2 karma", scoreDelta: 30, karmaDelta: -2 },
+      { name: "Door of Despair", type: 'negative', effect: "-20 score", scoreDelta: -20, karmaDelta: -1 },
+    ]
+  },
+  {
+    title: "🌟 The Cosmic Alignment",
+    narrative: "The stars shift. Reality becomes malleable for a brief moment.",
+    outcomes: [
+      { name: "Harmonious convergence", type: 'positive', effect: "+12 score, +2 karma", scoreDelta: 12, karmaDelta: 2 },
+      { name: "Entropy spike", type: 'neutral', effect: "Gain 2 random orbs", scoreDelta: 0, karmaDelta: 0, grantOrb: 'random2' },
+      { name: "Dimensional tear", type: 'negative', effect: "-15 score, lose 1 orb", scoreDelta: -15, karmaDelta: -1, loseOrb: true },
+    ]
+  },
+  {
+    title: "🎭 The Trickster's Deal",
+    narrative: "A figure in a mask offers you a deal. Nothing is as it seems.",
+    outcomes: [
+      { name: "Outsmart the trickster", type: 'positive', effect: "+20 score", scoreDelta: 20, karmaDelta: 1 },
+      { name: "Mutual respect", type: 'neutral', effect: "+8 score, gain Order orb", scoreDelta: 8, karmaDelta: 0, grantOrb: 'order' },
+      { name: "Fall for the trick", type: 'negative', effect: "-18 score, -1 karma", scoreDelta: -18, karmaDelta: -1 },
+    ]
+  },
+  {
+    title: "🔮 The Oracle's Vision",
+    narrative: "The oracle speaks in riddles. Which future will you weave?",
+    outcomes: [
+      { name: "Golden future", type: 'positive', effect: "+22 score, +1 karma", scoreDelta: 22, karmaDelta: 1 },
+      { name: "Parallel path", type: 'neutral', effect: "+5 score, +2 mana", scoreDelta: 5, karmaDelta: 0, manaDelta: 2 },
+      { name: "Dark prophecy", type: 'negative', effect: "-12 score, gain Luck orb", scoreDelta: -12, karmaDelta: 0, grantOrb: 'luck' },
+      { name: "Void of unknowing", type: 'negative', effect: "-30 score", scoreDelta: -30, karmaDelta: -2 },
+    ]
+  },
+  {
+    title: "🏹 The Hunt Begins",
+    narrative: "A legendary beast roams nearby. Your arrow is nocked.",
+    outcomes: [
+      { name: "Perfect shot", type: 'positive', effect: "+18 score, +1 karma", scoreDelta: 18, karmaDelta: 1 },
+      { name: "Beast escapes", type: 'neutral', effect: "+3 score", scoreDelta: 3, karmaDelta: 0 },
+      { name: "Beast charges back", type: 'negative', effect: "-22 score", scoreDelta: -22, karmaDelta: -1 },
+    ]
+  },
+  {
+    title: "💎 The Gem Mine",
+    narrative: "Deep in the earth, crystals hum with probability energy.",
+    outcomes: [
+      { name: "Strike a vein", type: 'positive', effect: "+14 score, +3 mana", scoreDelta: 14, karmaDelta: 0, manaDelta: 3 },
+      { name: "Find a rare gem", type: 'positive', effect: "+28 score", scoreDelta: 28, karmaDelta: 1 },
+      { name: "Cave-in!", type: 'negative', effect: "-16 score, -2 mana", scoreDelta: -16, karmaDelta: -1, manaDelta: -2 },
+      { name: "Mine is empty", type: 'neutral', effect: "+1 mana", scoreDelta: 0, karmaDelta: 0, manaDelta: 1 },
+    ]
+  },
+  {
+    title: "🎪 The Carnival of Fates",
+    narrative: "Every booth hides a different destiny. Step right up!",
+    outcomes: [
+      { name: "Win the grand prize", type: 'positive', effect: "+24 score, gain Luck orb", scoreDelta: 24, karmaDelta: 1, grantOrb: 'luck' },
+      { name: "Fun but broke", type: 'neutral', effect: "-3 score, +1 mana", scoreDelta: -3, karmaDelta: 0, manaDelta: 1 },
+      { name: "Cursed attraction", type: 'negative', effect: "-20 score, -1 karma", scoreDelta: -20, karmaDelta: -1 },
+    ]
+  },
+];
+
+// === SKILLS ===
+const SKILLS = [
+  { id: 'glimpse', name: '👁️ Glimpse', cost: 1, desc: 'Reveal true base probabilities', cooldown: 0, maxCd: 2 },
+  { id: 'nudge', name: '🌀 Fate Nudge', cost: 2, desc: 'Shift +15% to selected outcome', cooldown: 0, maxCd: 3 },
+  { id: 'lock', name: '🔒 Probability Lock', cost: 3, desc: 'Lock one outcome\'s probability', cooldown: 0, maxCd: 4 },
+  { id: 'reroll', name: '🎲 Reweave', cost: 2, desc: 'Generate a new event', cooldown: 0, maxCd: 3 },
+  { id: 'double', name: '✨ Double Down', cost: 4, desc: 'Double all score effects', cooldown: 0, maxCd: 5 },
+  { id: 'balance', name: '⚖️ Equilibrium', cost: 1, desc: 'Set all probabilities equal', cooldown: 0, maxCd: 2 },
+];
+
+// === CORE FUNCTIONS ===
+
+function generateEvent() {
+  const template = EVENT_TEMPLATES[Math.floor(Math.random() * EVENT_TEMPLATES.length)];
+  const event = JSON.parse(JSON.stringify(template));
+  
+  // Generate base probabilities
+  const n = event.outcomes.length;
+  let probs = [];
+  let remaining = 100;
+  
+  // Karma influences probabilities
+  for (let i = 0; i < n; i++) {
+    const o = event.outcomes[i];
+    let base = Math.floor(100 / n);
+    if (o.type === 'positive') base += state.karma * 3;
+    if (o.type === 'negative') base -= state.karma * 2;
+    base = Math.max(5, Math.min(60, base));
+    probs.push(base);
+  }
+  
+  // Normalize to 100
+  const sum = probs.reduce((a, b) => a + b, 0);
+  probs = probs.map(p => Math.round(p / sum * 100));
+  const diff = 100 - probs.reduce((a, b) => a + b, 0);
+  probs[0] += diff;
+  
+  event.outcomes.forEach((o, i) => {
+    o.probability = probs[i];
+    o.baseProbability = probs[i];
+    o.locked = false;
+  });
+  
+  return event;
+}
+
+function generateFateOrbs() {
+  const types = ['luck', 'chaos', 'order', 'wild'];
+  const orbs = [];
+  const count = Math.min(state.mana, state.maxMana);
+  for (let i = 0; i < count; i++) {
+    orbs.push({
+      type: types[Math.floor(Math.random() * types.length)],
+      id: Math.random().toString(36).substr(2, 6),
+      power: Math.floor(Math.random() * 8) + 3
+    });
+  }
+  state.fateOrbs = orbs;
+}
+
+function applyOrbToOutcome(orbIndex, outcomeIndex, direction) {
+  if (state.resolved) return;
+  const orb = state.fateOrbs[orbIndex];
+  if (!orb) return;
+  
+  const outcomes = state.currentEvent.outcomes;
+  const target = outcomes[outcomeIndex];
+  if (target.locked) { addLog("🔒 That outcome is locked!", ''); return; }
+  
+  let shift = orb.power * direction;
+  
+  // Orb type modifiers
+  if (orb.type === 'luck' && target.type === 'positive') shift = Math.abs(shift) * 1.5;
+  if (orb.type === 'chaos' && target.type === 'negative') shift = -Math.abs(shift) * 1.5;
+  if (orb.type === 'order') shift = Math.round(shift * 0.8); // Smaller but more precise
+  if (orb.type === 'wild') shift = shift * (Math.random() > 0.5 ? 1.8 : 0.5); // Unpredictable
+  
+  shift = Math.round(shift);
+  
+  // Apply with conservation
+  const oldProb = target.probability;
+  target.probability = Math.max(1, Math.min(90, target.probability + shift));
+  const actualShift = target.probability - oldProb;
+  
+  // Redistribute to other unlocked outcomes (conservation law!)
+  const others = outcomes.filter((o, i) => i !== outcomeIndex && !o.locked);
+  if (others.length > 0) {
+    const perOther = -actualShift / others.length;
+    others.forEach(o => {
+      o.probability = Math.max(1, Math.min(90, Math.round(o.probability + perOther)));
+    });
+    // Fix rounding
+    const total = outcomes.reduce((s, o) => s + o.probability, 0);
+    if (total !== 100) {
+      const unlocked = outcomes.filter(o => !o.locked);
+      unlocked[0].probability += 100 - total;
+    }
+  }
+  
+  // Consume orb
+  state.fateOrbs.splice(orbIndex, 1);
+  state.selectedOrb = null;
+  state.mana = Math.max(0, state.mana - 1);
+  
+  addLog(`🔮 Used ${orb.type} orb: ${target.name} ${actualShift > 0 ? '+' : ''}${actualShift}%`, '');
+  render();
+}
+
+function resolveFate() {
+  if (state.resolved || !state.currentEvent) return;
+  state.resolved = true;
+  
+  const outcomes = state.currentEvent.outcomes;
+  let doubleMode = state.activeSkill === 'double';
+  state.activeSkill = null;
+  
+  // Weighted random selection
+  const roll = Math.random() * 100;
+  let cumulative = 0;
+  let chosen = outcomes[outcomes.length - 1];
+  for (const o of outcomes) {
+    cumulative += o.probability;
+    if (roll < cumulative) { chosen = o; break; }
+  }
+  
+  // Apply effects
+  let scoreMult = doubleMode ? 2 : 1;
+  const scoreDelta = (chosen.scoreDelta || 0) * scoreMult;
+  state.score += scoreDelta;
+  state.karma += chosen.karmaDelta || 0;
+  state.mana += chosen.manaDelta || 0;
+  state.mana = Math.max(0, Math.min(state.maxMana, state.mana));
+  
+  // Grant orbs
+  if (chosen.grantOrb) {
+    if (chosen.grantOrb === 'random2') {
+      const types = ['luck', 'chaos', 'order', 'wild'];
+      for (let i = 0; i < 2; i++) {
+        state.fateOrbs.push({ type: types[Math.floor(Math.random() * types.length)], id: Math.random().toString(36).substr(2,6), power: Math.floor(Math.random()*8)+3 });
+      }
+    } else {
+      state.fateOrbs.push({ type: chosen.grantOrb, id: Math.random().toString(36).substr(2,6), power: Math.floor(Math.random()*10)+5 });
+    }
+  }
+  if (chosen.loseOrb && state.fateOrbs.length > 0) {
+    state.fateOrbs.pop();
+  }
+  
+  // Streaks
+  if (chosen.type === 'positive') { state.streaks.good++; state.streaks.bad = 0; }
+  else if (chosen.type === 'negative') { state.streaks.bad++; state.streaks.good = 0; }
+  else { state.streaks.good = 0; state.streaks.bad = 0; }
+  
+  // Streak bonuses
+  if (state.streaks.good >= 3) {
+    state.mana = Math.min(state.maxMana, state.mana + 1);
+    addLog("🔥 Lucky streak! +1 mana", 'special');
+  }
+  if (state.streaks.bad >= 3) {
+    state.karma += 1; // Pity mechanic
+    addLog("💫 Fate shows mercy... +1 karma", 'special');
+  }
+  
+  const logClass = chosen.type === 'positive' ? 'good' : chosen.type === 'negative' ? 'bad' : '';
+  addLog(`Turn ${state.turn}: ${chosen.name} → ${scoreDelta >= 0 ? '+' : ''}${scoreDelta} score`, logClass);
+  if (doubleMode) addLog("✨ Double Down active!", 'special');
+  
+  // Mana regen
+  state.mana = Math.min(state.maxMana, state.mana + 1);
+  
+  // Cooldown tick
+  SKILLS.forEach(s => { if (s.cooldown > 0) s.cooldown--; });
+  
+  render();
+  highlightOutcome(chosen);
+  
+  // Check game over (20 turns)
+  if (state.turn >= 20) {
+    setTimeout(() => showGameOver(), 1500);
+    return;
+  }
+  
+  // Next turn after delay
+  setTimeout(() => {
+    state.turn++;
+    state.resolved = false;
+    state.currentEvent = generateEvent();
+    generateFateOrbs();
+    render();
+  }, 2000);
+}
+
+function useSkill(skillId) {
+  const skill = SKILLS.find(s => s.id === skillId);
+  if (!skill || skill.cooldown > 0 || state.mana < skill.cost || state.resolved) return;
+  
+  state.mana -= skill.cost;
+  skill.cooldown = skill.maxCd;
+  
+  const outcomes = state.currentEvent.outcomes;
+  
+  switch (skillId) {
+    case 'glimpse':
+      addLog("👁️ True probabilities revealed!", 'special');
+      // Just shows base probs - already visible in our UI
+      outcomes.forEach(o => { o._glimpsed = true; });
+      break;
+    case 'nudge':
+      // Find best positive outcome and boost it
+      const best = outcomes.filter(o => o.type === 'positive').sort((a,b) => b.scoreDelta - a.scoreDelta)[0];
+      if (best) {
+        const old = best.probability;
+        best.probability = Math.min(90, best.probability + 15);
+        const shift = best.probability - old;
+        const others = outcomes.filter(o => o !== best && !o.locked);
+        others.forEach(o => o.probability = Math.max(1, Math.round(o.probability - shift/others.length)));
+        const total = outcomes.reduce((s,o) => s+o.probability, 0);
+        if (total !== 100) outcomes[0].probability += 100 - total;
+        addLog(`🌀 Nudged ${best.name} +${shift}%`, 'good');
+      }
+      break;
+    case 'lock':
+      // Lock the outcome with highest current probability
+      const tolock = [...outcomes].sort((a,b) => b.probability - a.probability)[0];
+      tolock.locked = true;
+      addLog(`🔒 Locked: ${tolock.name} at ${tolock.probability}%`, 'special');
+      break;
+    case 'reroll':
+      state.currentEvent = generateEvent();
+      generateFateOrbs();
+      addLog("🎲 Fate reweaved! New event generated.", 'special');
+      break;
+    case 'double':
+      state.activeSkill = 'double';
+      addLog("✨ Double Down active! All scores ×2 this turn.", 'special');
+      break;
+    case 'balance':
+      const eq = Math.floor(100 / outcomes.length);
+      outcomes.forEach((o, i) => { if (!o.locked) o.probability = eq; });
+      const tot = outcomes.reduce((s,o) => s+o.probability, 0);
+      if (tot !== 100) outcomes.filter(o => !o.locked)[0].probability += 100 - tot;
+      addLog("⚖️ Equilibrium! All probabilities balanced.", 'special');
+      break;
+  }
+  
+  render();
+}
+
+// === RENDERING ===
+
+function render() {
+  document.getElementById('turn').textContent = state.turn;
+  document.getElementById('score').textContent = state.score;
+  document.getElementById('mana').textContent = state.mana;
+  const karmaEl = document.getElementById('karma');
+  karmaEl.textContent = (state.karma > 0 ? '+' : '') + state.karma;
+  karmaEl.style.color = state.karma > 0 ? '#4CAF50' : state.karma < 0 ? '#f44336' : '#ff9800';
+  
+  renderEvent();
+  renderFateOrbs();
+  renderSkills();
+  updateConservation();
+}
+
+function renderEvent() {
+  const ev = state.currentEvent;
+  if (!ev) return;
+  
+  document.getElementById('event-title').textContent = ev.title;
+  document.getElementById('event-narrative').textContent = ev.narrative;
+  
+  const container = document.getElementById('outcomes-container');
+  container.innerHTML = '';
+  
+  ev.outcomes.forEach((o, i) => {
+    const row = document.createElement('div');
+    row.className = `outcome-row ${o.type}`;
+    if (o.locked) row.style.opacity = '0.7';
+    
+    const color = COLORS[o.type];
+    const barColor = o.locked ? '#666' : color;
+    
+    row.innerHTML = `
+      <div>
+        <div class="outcome-name">${o.locked ? '🔒 ' : ''}${o.name}</div>
+        <div class="outcome-effect">${o.effect}${o._glimpsed ? ` (base: ${o.baseProbability}%)` : ''}</div>
+      </div>
+      <div class="prob-bar-container" data-idx="${i}">
+        <div class="prob-bar-fill" style="width:${o.probability}%;background:${barColor}"></div>
+      </div>
+      <div class="prob-percent" style="color:${color}">${o.probability}%</div>
+    `;
+    
+    // Click to apply selected orb
+    const bar = row.querySelector('.prob-bar-container');
+    bar.addEventListener('click', (e) => {
+      if (state.selectedOrb !== null && !state.resolved) {
+        const rect = bar.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const direction = x > rect.width / 2 ? 1 : -1;
+        applyOrbToOutcome(state.selectedOrb, i, direction);
+      }
+    });
+    
+    container.appendChild(row);
+  });
+  
+  const btn = document.getElementById('resolve-btn');
+  btn.disabled = state.resolved;
+  btn.textContent = state.resolved ? '⏳ Fate Resolving...' : (state.activeSkill === 'double' ? '🎲✨ Weave Fate (×2)' : '🎲 Weave Fate');
+}
+
+function renderFateOrbs() {
+  const pool = document.getElementById('fate-pool');
+  pool.innerHTML = '';
+  
+  state.fateOrbs.forEach((orb, i) => {
+    const el = document.createElement('div');
+    el.className = `fate-orb ${orb.type} ${state.selectedOrb === i ? 'selected' : ''}`;
+    el.title = `${orb.type} orb (power: ${orb.power})`;
+    el.textContent = orb.type === 'luck' ? '🍀' : orb.type === 'chaos' ? '🔥' : orb.type === 'order' ? '💎' : '⚡';
+    el.onclick = () => {
+      state.selectedOrb = state.selectedOrb === i ? null : i;
+      renderFateOrbs();
+    };
+    pool.appendChild(el);
+  });
+  
+  if (state.fateOrbs.length === 0) {
+    pool.innerHTML = '<div style="font-size:12px;color:#555">No orbs remaining</div>';
+  }
+}
+
+function renderSkills() {
+  const row = document.getElementById('skills-row');
+  row.innerHTML = '';
+  
+  SKILLS.forEach(s => {
+    const disabled = s.cooldown > 0 || state.mana < s.cost || state.resolved;
+    const card = document.createElement('div');
+    card.className = `skill-card ${disabled ? 'disabled' : ''} ${state.activeSkill === s.id ? 'active' : ''}`;
+    card.innerHTML = `
+      <div class="skill-name">${s.name}</div>
+      <div class="skill-cost">${s.cooldown > 0 ? `⏱️ ${s.cooldown} turns` : `⚡ ${s.cost} mana`}</div>
+      <div class="skill-desc">${s.desc}</div>
+    `;
+    if (!disabled) card.onclick = () => useSkill(s.id);
+    row.appendChild(card);
+  });
+}
+
+function updateConservation() {
+  if (!state.currentEvent) return;
+  const total = state.currentEvent.outcomes.reduce((s, o) => s + o.probability, 0);
+  const balance = Math.abs(100 - total);
+  document.getElementById('conservation-fill').style.width = `${Math.max(0, 100 - balance * 10)}%`;
+}
+
+function highlightOutcome(chosen) {
+  const rows = document.querySelectorAll('.outcome-row');
+  rows.forEach(row => {
+    const name = row.querySelector('.outcome-name').textContent.replace('🔒 ', '');
+    if (name === chosen.name) {
+      row.classList.add('result-flash');
+      row.style.background = chosen.type === 'positive' ? '#1a3a1a' : chosen.type === 'negative' ? '#3a1a1a' : '#3a3a1a';
+      row.style.borderColor = COLORS[chosen.type];
+    } else {
+      row.style.opacity = '0.3';
+    }
+  });
+}
+
+function addLog(text, cls) {
+  state.log.unshift({ text, cls, turn: state.turn });
+  const log = document.getElementById('event-log');
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${cls}`;
+  entry.textContent = text;
+  log.prepend(entry);
+  // Keep last 50
+  while (log.children.length > 50) log.lastChild.remove();
+}
+
+function showGameOver() {
+  const rank = state.score >= 200 ? '🏆 Master Weaver' : state.score >= 100 ? '⭐ Fate Shaper' : state.score >= 50 ? '🌙 Apprentice' : '💀 Fate\'s Puppet';
+  
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h2>${rank}</h2>
+      <p>
+        Final Score: <strong style="color:#ffd700;font-size:24px">${state.score}</strong><br>
+        Karma: ${state.karma > 0 ? '🍀' : '🌑'} ${state.karma}<br>
+        Turns survived: ${state.turn}<br><br>
+        <em>"Every probability you shifted echoes through eternity."</em>
+      </p>
+      <button onclick="location.reload()">🔄 Weave Again</button>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+// === PARTICLES BACKGROUND ===
+const canvas = document.getElementById('particles');
+const ctx = canvas.getContext('2d');
+let particles = [];
+
+function initParticles() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  particles = Array.from({ length: 60 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    vx: (Math.random() - 0.5) * 0.3,
+    vy: (Math.random() - 0.5) * 0.3,
+    r: Math.random() * 2 + 0.5,
+    alpha: Math.random() * 0.3 + 0.1,
+    color: ['#4a4aff', '#8080ff', '#6a4aaa', '#4CAF50'][Math.floor(Math.random() * 4)]
+  }));
+}
+
+function animateParticles() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0) p.x = canvas.width;
+    if (p.x > canvas.width) p.x = 0;
+    if (p.y < 0) p.y = canvas.height;
+    if (p.y > canvas.height) p.y = 0;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.alpha;
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(animateParticles);
+}
+
+// Mouse tracking for radial glow
+document.addEventListener('mousemove', e => {
+  const stage = document.getElementById('event-stage');
+  const rect = stage.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width * 100);
+  const my = ((e.clientY - rect.top) / rect.height * 100);
+  stage.style.setProperty('--mx', mx + '%');
+  stage.style.setProperty('--my', my + '%');
+});
+
+// === INIT ===
+window.addEventListener('resize', initParticles);
+initParticles();
+animateParticles();
+
+state.currentEvent = generateEvent();
+generateFateOrbs();
+addLog("🌌 The Fate Weaver awakens...", 'special');
+addLog("Select a Fate Orb, then click a probability bar to shift fate.", '');
+render();
+</script>
+</body>
+</html>
